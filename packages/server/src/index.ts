@@ -23,6 +23,20 @@ const frontendUrls = (process.env.FRONTEND_URL ?? '')
   .filter(Boolean);
 const origins: (string | RegExp)[] = [Origins.LOCALHOST, ...frontendUrls];
 
+/**
+ * boardgame.io sends a match's initial state to every client that connects, without running it
+ * through `playerView`. That exposes shuffled decks and the random seed (so every later shuffle
+ * too). Clients don't use it, so leave it out of what the server reads from storage.
+ */
+function hideInitialState(store: { fetch: (...args: any[]) => any }) {
+  const fetch = store.fetch.bind(store);
+  const strip = <T extends object>(result: T): T => ({ ...result, initialState: undefined });
+  store.fetch = (...args) => {
+    const result = fetch(...args);
+    return result instanceof Promise ? result.then(strip) : strip(result);
+  };
+}
+
 async function start() {
   await loadExternalGames();
 
@@ -31,6 +45,7 @@ async function start() {
     origins,
     db,
   });
+  hideInitialState(server.db);
   server.app.use(createGate(hasDb, origins));
   server.app.use(createAuthRoutes(hasDb, origins));
 
